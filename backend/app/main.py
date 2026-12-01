@@ -1,6 +1,5 @@
 """
 CareerLens API Server.
-Connects Real Resume PDF -> Live GitHub Scanner -> Real Dataset Role Engine -> Multi-Role Matching -> Roadmap.
 """
 import sys
 import os
@@ -46,8 +45,9 @@ except ImportError:
     def get_role_benchmark(r): return {"jobs_analyzed": 500, "market_demand": {"Python": 40, "FastAPI": 30}}
 
 try:
-    from app.scoring.readiness_engine import calculate_readiness
+    from app.scoring.readiness_engine import calculate_readiness, CONFIG_WEIGHTS
 except ImportError:
+    CONFIG_WEIGHTS = {"tech": 0.30, "project": 0.20, "consistency": 0.15, "engineering": 0.10, "docs": 0.10, "role": 0.15}
     def calculate_readiness(c, d): return {"readiness_score": 75, "confidence_score": 85, "breakdown": {}, "waterfall": []}
 
 try:
@@ -156,19 +156,28 @@ async def process_analysis_pipeline(resume_file: UploadFile, github_username: Op
     gaps = analyze_skill_gaps(candidate_payload, dynamic_demand)
     roadmap = generate_roadmap(resolved_role, gaps)
 
-    all_roles = ["Backend Developer", "Frontend Developer", "Full Stack Developer", "Data Analyst", "DevOps Engineer"]
-    role_fits = []
-    for r in all_roles:
+    # Multi-Role Comparison including UI/UX Designer and Engineering tracks
+    comparison_roles = [
+        "Backend Developer",
+        "Frontend Developer",
+        "Full Stack Developer",
+        "Data Analyst",
+        "Data Engineer",
+        "DevOps Engineer",
+        "UI/UX Designer",
+    ]
+    role_comparison = []
+    for r in comparison_roles:
         r_bench = get_role_benchmark(r)
         r_demand = r_bench["market_demand"]
         total_w = sum(r_demand.values()) or 1
         score_w = sum(candidate_payload["evidence"].get(s, {}).get("score", 0) * d for s, d in r_demand.items())
-        role_fits.append({
+        role_comparison.append({
             "role": r,
             "fit_score": int(round(score_w / total_w)) if candidate_payload["evidence"] else 70,
             "jobs_sampled": r_bench.get("jobs_analyzed", 500)
         })
-    role_fits.sort(key=lambda x: x["fit_score"], reverse=True)
+    role_comparison.sort(key=lambda x: x["fit_score"], reverse=True)
 
     return {
         "candidate": {
@@ -182,7 +191,7 @@ async def process_analysis_pipeline(resume_file: UploadFile, github_username: Op
             "jobs_analyzed": role_benchmark.get("jobs_analyzed", 500),
             "real_market_demand": dynamic_demand
         },
-        "role_matches": role_fits,
+        "role_comparison": role_comparison,
         "github_analysis": {
             "connected": bool(resolved_github_user),
             "repositories_analyzed": candidate_payload["github_signals"]["repositories_analyzed"],

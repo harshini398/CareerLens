@@ -1,10 +1,10 @@
-import { demoAnalysis, demoWhatIf } from '../data/demo'
+﻿import { demoAnalysis, demoWhatIf } from '../data/demo'
 import type { AnalysisResult, SkillGap, WhatIfResult } from '../types'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')) || 'http://127.0.0.1:8000'
 
 export type ProfileInput = {
-  resume?: File
+  resume?: File | null
   github: string
   portfolio?: string
   linkedinText?: string
@@ -84,90 +84,60 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
 const wait = (milliseconds: number) => new Promise((resolve) => window.setTimeout(resolve, milliseconds))
 
-// 1. Register a Candidate (POST /api/candidates)
 export async function registerCandidate(candidate: CandidateRegistration) {
-  return request<{ id: string; name: string; email: string; target_role: string }>('/api/candidates', {
+  return request<{ id: string; name: string; email: string; target_role: string }>('/api/candidates/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       id: candidate.id || 'C001',
-      name: candidate.name || 'Pooja Sriram',
-      email: candidate.email || 'alex@example.com',
+      name: candidate.name || 'Candidate',
+      email: candidate.email || 'candidate@example.com',
       target_role: candidate.target_role,
     }),
   })
 }
 
-// 2. Get Candidate Details (GET /api/candidates/{candidate_id})
 export async function getCandidateDetails(candidateId: string) {
   return request<{ id: string; name: string; email: string; target_role: string; created_at: string }>(
     `/api/candidates/${candidateId}`
   )
 }
 
-// 3. Trigger Full Analysis Pipeline (POST /api/candidates/{candidate_id}/analyze)
 export async function triggerCandidateAnalysis(candidateId: string) {
-  return request<{
-    status: string
-    message: string
-    candidate: { id: string; name: string; target_role: string }
-    analysis: {
-      readiness_score: number
-      confidence_score: number
-      claims_extracted: number
-      repositories_analyzed: number
-      top_role_fit: string
-    }
-  }>(`/api/candidates/${candidateId}/analyze`, { method: 'POST' })
+  return request<unknown>(`/api/candidates/${candidateId}/analysis`)
 }
 
-// 4. Check Pipeline Progress Status (GET /api/candidates/{candidate_id}/status)
 export async function fetchPipelineStatus(candidateId: string): Promise<PipelineStatusResponse> {
   return request<PipelineStatusResponse>(`/api/candidates/${candidateId}/status`)
 }
 
-// 5. Fetch Full Dashboard Data (GET /api/candidates/{candidate_id}/analysis)
 export async function fetchCandidateAnalysis(candidateId: string = 'C001'): Promise<MockAnalysisResponse> {
-  try {
-    const data = await request<MockAnalysisResponse>(`/api/candidates/${candidateId}/analysis`)
-    console.log('Loaded Mock Analysis:', data)
-    return data
-  } catch (error) {
-    console.error('Failed to connect to backend:', error)
-    throw error
-  }
+  return request<MockAnalysisResponse>(`/api/candidates/${candidateId}/analysis`)
 }
 
 export async function analyzeProfile(input: ProfileInput): Promise<AnalysisResult> {
   if (input.demoMode) {
-    await wait(1800)
+    await wait(1200)
     return {
       ...demoAnalysis,
       candidate: { ...demoAnalysis.candidate, targetRole: input.targetRole, githubUsername: normalizeGithub(input.github) },
     }
   }
 
-  let candidateId = 'C001'
-  try {
-    const regRes = await registerCandidate({
-      id: 'C001',
-      name: input.name || 'Pooja Sriram',
-      email: input.email || 'alex@example.com',
-      target_role: input.targetRole,
-    })
-    candidateId = regRes.id || 'C001'
-  } catch (err) {
-    console.warn('Registration step warning:', err)
-  }
+  const formData = new FormData()
+  if (input.resume) formData.append('resume_file', input.resume)
+  const cleanGithub = normalizeGithub(input.github || '')
+  if (cleanGithub) formData.append('github_username', cleanGithub)
+  if (input.portfolio) formData.append('portfolio_url', input.portfolio)
+  formData.append('target_role', input.targetRole)
+  if (input.name) formData.append('candidate_name', input.name)
+  formData.append('candidate_id', 'C001')
 
-  try {
-    await triggerCandidateAnalysis(candidateId)
-  } catch (err) {
-    console.warn('Trigger analysis warning:', err)
-  }
-
-  const rawAnalysis = await fetchCandidateAnalysis(candidateId)
-  return normalizeAnalysis(rawAnalysis, candidateId, input)
+  const rawAnalysis = await request<unknown>('/api/analyze/profile', {
+    method: 'POST',
+    body: formData,
+  })
+  return normalizeAnalysis(rawAnalysis, 'C001', input)
 }
 
 export async function getWhatIf(changes: string[], candidateId = demoAnalysis.candidate.id): Promise<WhatIfResult> {
@@ -184,21 +154,58 @@ export async function getWhatIf(changes: string[], candidateId = demoAnalysis.ca
   }
 
   const actionIds: Record<string, string> = { docker: 'learn_docker', tests: 'add_tests', deploy: 'deploy_project' }
+  const mappedActions = changes.map((change) => actionIds[change] ?? change)
   const result = await request<unknown>('/api/what-if', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ candidate_id: candidateId, changes: changes.map((change) => actionIds[change] ?? change) }),
+    body: JSON.stringify({ candidate_id: candidateId, changes: mappedActions, actions: mappedActions }),
   })
   const data = asRecord(result)
+  const rawReasons = arrayValue(data.reasons ?? data.impact_breakdown)
   return {
     currentScore: numberValue(data.currentScore ?? data.current_score, demoAnalysis.readiness.score),
     projectedScore: numberValue(data.projectedScore ?? data.projected_score, demoAnalysis.readiness.score),
     delta: numberValue(data.delta, 0),
-    reasons: arrayValue(data.reasons).map((reason) => {
+    reasons: rawReasons.map((reason) => {
       const item = asRecord(reason)
-      return { factor: stringValue(item.factor, stringValue(item.label, 'Evidence improvement')), impact: numberValue(item.impact, 0) }
+      return {
+        factor: stringValue(item.factor ?? item.action, stringValue(item.label, 'Evidence improvement')),
+        impact: numberValue(item.impact, 0),
+      }
     }),
   }
+}
+
+export async function saveScoringWeights(weights: Record<string, number>) {
+  const normalized = Object.fromEntries(
+    Object.entries(weights).map(([k, v]) => [k, Number((v / 100).toFixed(2))])
+  )
+  return request<{ status: string; message: string; active_weights: Record<string, number> }>('/api/config/weights', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ weights: normalized }),
+  })
+}
+
+export async function matchJobDescription(jobDescription: string, candidateSkills: string[]) {
+  return request<{
+    match_percentage: number
+    matched_skills: string[]
+    missing_skills: string[]
+    recommendation: string
+  }>('/api/jd-match', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ job_description: jobDescription, candidate_skills: candidateSkills }),
+  })
+}
+
+export async function evaluateInterviewAnswer(question: string, candidateAnswer: string, claimContext = '') {
+  return request<Record<string, unknown>>('/api/resume/interview/evaluate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, candidate_answer: candidateAnswer, claim_context: claimContext }),
+  })
 }
 
 export function normalizeGithub(value: string): string {
@@ -213,7 +220,7 @@ function normalizeAnalysis(value: unknown, candidateId: string, input: ProfileIn
   const rawClaims = arrayValue(data.claims)
   const evidence = arrayValue(data.evidence)
   const verifications = arrayValue(data.verification ?? data.verifications)
-  
+
   const claims = rawClaims.length > 0 ? rawClaims.map((rawClaim, index) => {
     const claim = asRecord(rawClaim)
     const id = stringValue(claim.id ?? claim.claim_id, `claim-${index + 1}`)
@@ -226,19 +233,23 @@ function normalizeAnalysis(value: unknown, candidateId: string, input: ProfileIn
     const firstEvidence = relatedEvidence[0] ?? {}
     const status = normalizeStatus(verification?.status ?? claim.status ?? firstEvidence.status)
     const rawStrength = verification?.evidence_strength ?? verification?.evidenceStrength ?? claim.strength ?? claim.evidence_strength ?? firstEvidence.strength
-    const repositories = relatedEvidence.map((item) => ({
-      name: stringValue(item.repository ?? item.repository_name, 'Repository'),
+    const claimRepos = arrayValue(claim.repositories).map(asRecord)
+    const repositories = (claimRepos.length > 0 ? claimRepos : relatedEvidence).map((item) => ({
+      name: stringValue(item.repository ?? item.repository_name ?? item.name, 'Repository'),
       url: stringValue(item.url, ''),
       description: stringValue(item.description ?? item.evidence, 'Evidence source from analyzed project.'),
     }))
-    const signals = relatedEvidence.flatMap((item) => arrayValue(item.signals).map((signal) => stringValue(signal, ''))).filter(Boolean)
+    const claimSignals = arrayValue(claim.signals).map((signal) => stringValue(signal, '')).filter(Boolean)
+    const signals = claimSignals.length > 0
+      ? claimSignals
+      : relatedEvidence.flatMap((item) => arrayValue(item.signals).map((signal) => stringValue(signal, ''))).filter(Boolean)
     if (firstEvidence.description && signals.length === 0) signals.push(stringValue(firstEvidence.description, ''))
     const explanation = stringValue(verification?.reason ?? claim.reason ?? claim.explanation, '')
     return {
       id,
       skill,
       claimedLevel: stringValue(claim.claimed_level ?? claim.claimedLevel, 'Claimed'),
-      evidenceSummary: stringValue(claim.evidence_summary ?? claim.evidenceSummary, relatedEvidence.length ? `${relatedEvidence.length} evidence source${relatedEvidence.length === 1 ? '' : 's'}` : status === 'unavailable' ? 'Evidence unavailable' : 'No supporting evidence found'),
+      evidenceSummary: stringValue(claim.evidence_summary ?? claim.evidenceSummary, repositories.length ? `${repositories.length} evidence source${repositories.length === 1 ? '' : 's'}` : status === 'unavailable' ? 'Evidence unavailable' : 'No supporting evidence found'),
       strength: status === 'unavailable' || rawStrength === null || rawStrength === undefined ? null : numberValue(rawStrength, 0),
       status,
       readinessImpact: claim.readiness_impact === null || claim.readinessImpact === null ? null : numberValue(claim.readiness_impact ?? claim.readinessImpact, 0),
@@ -249,12 +260,12 @@ function normalizeAnalysis(value: unknown, candidateId: string, input: ProfileIn
     }
   }) : demoAnalysis.claims
 
-  const rawRoles = arrayValue(data.roles ?? data.role_fit)
+  const rawRoles = arrayValue(data.roles ?? data.role_comparison ?? data.role_fit)
   const roles = rawRoles.map((rawRole) => {
     const role = asRecord(rawRole)
     return {
       role: stringValue(role.role ?? role.name, 'Role'),
-      score: numberValue(role.score ?? role.fit, 0),
+      score: numberValue(role.score ?? role.fit_score ?? role.fit, 0),
       summary: stringValue(role.summary ?? role.explanation, 'Role fit based on available evidence.'),
     }
   })
@@ -262,8 +273,8 @@ function normalizeAnalysis(value: unknown, candidateId: string, input: ProfileIn
   const rawGaps = arrayValue(data.gaps ?? data.skill_gaps)
   const gaps = rawGaps.map((rawGap) => {
     const gap = asRecord(rawGap)
-    const current = numberValue(gap.current ?? gap.candidate, 0)
-    const required = numberValue(gap.required, 0)
+    const current = numberValue(gap.current ?? gap.candidate ?? gap.candidate_score, 0)
+    const required = numberValue(gap.required, 70)
     const priorityValue = stringValue(gap.priority, current < required - 25 ? 'high' : current < required - 10 ? 'medium' : 'low')
     const priority: SkillGap['priority'] = priorityValue === 'high' || priorityValue === 'medium' ? priorityValue : 'low'
     return {
@@ -273,7 +284,7 @@ function normalizeAnalysis(value: unknown, candidateId: string, input: ProfileIn
       gap: numberValue(gap.gap, current - required),
       priority,
       weight: numberValue(gap.weight, 0),
-      evidenceNote: stringValue(gap.evidence_note ?? gap.evidenceNote, 'Compare available evidence with the role threshold.'),
+      evidenceNote: stringValue(gap.evidence_note ?? gap.evidenceNote ?? gap.reason, 'Compare available evidence with the role threshold.'),
     }
   })
 
@@ -306,8 +317,8 @@ function normalizeAnalysis(value: unknown, candidateId: string, input: ProfileIn
 
   const rawExplanation = asRecord(data.explanation)
   const rawMetrics = asRecord(data.metrics)
-  const rawScore = readiness.score ?? data.readiness_score
-  const rawConfidence = readiness.confidence ?? data.confidence_score
+  const rawScore = readiness.score ?? readiness.readiness_score ?? data.readiness_score
+  const rawConfidence = readiness.confidence ?? readiness.confidence_score ?? data.confidence_score
 
   return {
     candidate: {
@@ -333,8 +344,8 @@ function normalizeAnalysis(value: unknown, candidateId: string, input: ProfileIn
     gaps: gaps.length > 0 ? gaps : demoAnalysis.gaps,
     roadmap: roadmap.length > 0 ? roadmap : demoAnalysis.roadmap,
     explanation: {
-      positives: arrayValue(rawExplanation.positives ?? readiness.strengths).map((item) => stringValue(item, '')),
-      improvements: arrayValue(rawExplanation.improvements ?? readiness.weaknesses).map((item) => stringValue(item, '')),
+      positives: arrayValue(rawExplanation.positives ?? readiness.strengths).map((item) => stringValue(item, '')).filter(Boolean),
+      improvements: arrayValue(rawExplanation.improvements ?? readiness.weaknesses).map((item) => stringValue(item, '')).filter(Boolean),
       recommendation: stringValue(rawExplanation.recommendation, 'Focus on the highest-priority evidence gap for your target role.'),
     },
     metrics: {

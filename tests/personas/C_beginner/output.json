@@ -1,0 +1,45 @@
+{
+  "readiness_score": 28,
+  "activity_consistency_score": 55,
+  "confidence_score": 85,
+  "applied_weights": {
+    "tech": 0.3,
+    "project": 0.2,
+    "consistency": 0.15,
+    "engineering": 0.1,
+    "docs": 0.1,
+    "role": 0.15
+  },
+  "breakdown": {
+    "technical": 19,
+    "project_quality": 40,
+    "consistency": 55,
+    "engineering": 25,
+    "documentation": 35,
+    "role_alignment": 0
+  },
+  "waterfall": [
+    {
+      "factor": "Base Profile Baseline",
+      "delta": 50
+    },
+    {
+      "factor": "Technical Evidence",
+      "delta": -9
+    },
+    {
+      "factor": "Project Quality & Originality",
+      "delta": -2
+    },
+    {
+      "factor": "Activity & Consistency",
+      "delta": 1
+    },
+    {
+      "factor": "Role Alignment",
+      "delta": -8
+    }
+  ],
+  "target_role": "Frontend Engineer",
+  "persona_id": "C_beginner"
+}

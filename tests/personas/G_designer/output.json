@@ -1,0 +1,45 @@
+{
+  "readiness_score": 80,
+  "activity_consistency_score": 75,
+  "confidence_score": 85,
+  "applied_weights": {
+    "tech": 0.3,
+    "project": 0.2,
+    "consistency": 0.15,
+    "engineering": 0.1,
+    "docs": 0.1,
+    "role": 0.15
+  },
+  "breakdown": {
+    "technical": 82,
+    "project_quality": 75,
+    "consistency": 75,
+    "engineering": 60,
+    "documentation": 80,
+    "role_alignment": 100
+  },
+  "waterfall": [
+    {
+      "factor": "Base Profile Baseline",
+      "delta": 50
+    },
+    {
+      "factor": "Technical Evidence",
+      "delta": 10
+    },
+    {
+      "factor": "Project Quality & Originality",
+      "delta": 5
+    },
+    {
+      "factor": "Activity & Consistency",
+      "delta": 4
+    },
+    {
+      "factor": "Role Alignment",
+      "delta": 8
+    }
+  ],
+  "target_role": "UI/UX Designer",
+  "persona_id": "G_designer"
+}

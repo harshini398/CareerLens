@@ -1,0 +1,6 @@
+persona_id,name,archetype,owner,github_handle,has_portfolio,expected_score_min,expected_score_max,planted_flags,expected_top_role
+A_strong,Alex Rivera,Strong Full-Stack,Person 1,alex-rivera-dev,true,80,95,none,Full Stack Engineer
+B_inflated,Marcus Vance,Resume-Inflated,Person 2,marcus-vance-codes,false,45,60,unbacked_skills;duration_inflation,Frontend Engineer
+C_beginner,Sam Chen,Junior / Ghost Profile,Person 3,sam-chen-fresh,false,30,45,sparse_commits;low_activity,Frontend Engineer
+D_tutorial,Devon Taylor,Tutorial Copier,Person 4,devon-tutorials-code,false,40,55,tutorial_clones;single_commit_dumps,Frontend Engineer
+G_designer,Maya Lin,UI/UX Designer (No GitHub),Person 4,null,true,70,85,missing_code_evidence;portfolio_only,UI/UX Designer

@@ -1,0 +1,53 @@
+{
+  "readiness_score": 23,
+  "activity_consistency_score": 46,
+  "confidence_score": 85,
+  "applied_weights": {
+    "tech": 0.3,
+    "project": 0.2,
+    "consistency": 0.15,
+    "engineering": 0.1,
+    "docs": 0.1,
+    "role": 0.15
+  },
+  "breakdown": {
+    "technical": 13,
+    "project_quality": 35,
+    "consistency": 46,
+    "engineering": 25,
+    "documentation": 30,
+    "role_alignment": 0
+  },
+  "waterfall": [
+    {
+      "factor": "Base Profile Baseline",
+      "delta": 50
+    },
+    {
+      "factor": "Technical Evidence",
+      "delta": -11
+    },
+    {
+      "factor": "Project Quality & Originality",
+      "delta": -3
+    },
+    {
+      "factor": "Activity & Consistency",
+      "delta": -1
+    },
+    {
+      "factor": "Role Alignment",
+      "delta": -8
+    },
+    {
+      "factor": "Unsupported Claim: Docker (Expert)",
+      "delta": -4
+    },
+    {
+      "factor": "Unsupported Claim: Kubernetes (Advanced)",
+      "delta": -4
+    }
+  ],
+  "target_role": "Frontend Engineer",
+  "persona_id": "D_tutorial"
+}

@@ -1,9 +1,10 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import {
   AlertTriangle, Check, CheckCircle2, RefreshCw, Save,
   Sliders, ShieldAlert,
 } from 'lucide-react'
 import { PageTitle } from '../components/Layout'
+import { saveScoringWeights } from '../services/api'
 
 interface WeightCategory {
   id: string
@@ -49,7 +50,9 @@ export function WeightAdminPage() {
   const [weights, setWeights] = useState<Record<string, number>>(() =>
     Object.fromEntries(weightCategories.map((c) => [c.id, c.defaultVal]))
   )
+  const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   const totalWeight = Object.values(weights).reduce((acc, curr) => acc + curr, 0)
   const isValid = totalWeight === 100
@@ -57,17 +60,35 @@ export function WeightAdminPage() {
   const handleSliderChange = (id: string, val: number) => {
     setWeights((prev) => ({ ...prev, [id]: val }))
     setSaved(false)
+    setSaveError('')
   }
 
   const handleReset = () => {
     setWeights(Object.fromEntries(weightCategories.map((c) => [c.id, c.defaultVal])))
     setSaved(false)
+    setSaveError('')
   }
 
-  const handleSave = () => {
-    if (!isValid) return
-    setSaved(true)
-    setTimeout(() => setSaved(false), 3000)
+  const handleSave = async () => {
+    if (!isValid || saving) return
+    setSaving(true)
+    setSaveError('')
+    try {
+      await saveScoringWeights({
+        tech: weights.technical ?? 30,
+        project: weights.projects ?? 20,
+        consistency: weights.consistency ?? 15,
+        engineering: Math.max(5, (weights.engineering ?? 15) - 5),
+        docs: 5,
+        role: weights.alignment ?? 20,
+      })
+      setSaved(true)
+      setTimeout(() => setSaved(false), 3000)
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save weights to backend.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -78,7 +99,6 @@ export function WeightAdminPage() {
         detail="Adjust the relative importance of evidence categories in the CareerLens scoring engine. Weights must sum exactly to 100%."
       />
 
-      {/* Real-time Indicator Banner */}
       <section className={`panel total-weight-indicator-panel ${isValid ? 'indicator-valid' : 'indicator-invalid'}`}>
         <div className="indicator-content">
           <div className="indicator-icon">
@@ -98,7 +118,9 @@ export function WeightAdminPage() {
               </span>
             </div>
             <p>
-              {isValid
+              {saveError
+                ? saveError
+                : isValid
                 ? 'Your weight allocation meets the 100% model validation constraint.'
                 : `Current total is ${totalWeight}%. Adjust sliders by ${
                     100 - totalWeight > 0 ? `+${100 - totalWeight}` : 100 - totalWeight
@@ -120,20 +142,19 @@ export function WeightAdminPage() {
             type="button"
             className={`button button-small ${isValid ? 'button-dark' : 'button-disabled'}`}
             onClick={handleSave}
-            disabled={!isValid}
+            disabled={!isValid || saving}
           >
             {saved ? <Check size={14} /> : <Save size={14} />}
-            <span>{saved ? 'Configuration Saved' : 'Save Configuration'}</span>
+            <span>{saving ? 'Saving...' : saved ? 'Configuration Saved' : 'Save Configuration'}</span>
           </button>
         </div>
       </section>
 
-      {/* Interactive Sliders Form */}
       <section className="panel sliders-form-panel">
         <div className="panel-heading-row">
           <div>
             <span className="panel-kicker">EVIDENCE CATEGORY WEIGHTS</span>
-            <h3>Adjust weight distribution (0% – 100%)</h3>
+            <h3>Adjust weight distribution (0% - 100%)</h3>
           </div>
           <Sliders size={18} className="text-yellow" />
         </div>
@@ -186,7 +207,6 @@ export function WeightAdminPage() {
         </div>
       </section>
 
-      {/* Methodology Guardrail */}
       <div className="fairness-inline">
         <ShieldAlert size={16} />
         <span>

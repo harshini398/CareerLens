@@ -33,4 +33,4 @@ Thumbs.db
 scratch/
 temp/
 *.log
-*.csv
+data/*.csv

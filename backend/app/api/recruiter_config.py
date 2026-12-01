@@ -1,8 +1,17 @@
-from fastapi import APIRouter
+﻿from fastapi import APIRouter
 from pydantic import BaseModel
 from typing import Dict, List
 
 router = APIRouter(prefix="/api", tags=["Recruiter & Config"])
+
+ACTIVE_WEIGHTS: Dict[str, float] = {
+    "tech": 0.30,
+    "project": 0.20,
+    "consistency": 0.15,
+    "engineering": 0.10,
+    "docs": 0.10,
+    "role": 0.15,
+}
 
 class JDMatchRequest(BaseModel):
     job_description: str
@@ -29,8 +38,10 @@ def match_job_description(payload: JDMatchRequest):
 
 @router.post("/config/weights")
 def update_scoring_weights(config: WeightsConfig):
+    ACTIVE_WEIGHTS.clear()
+    ACTIVE_WEIGHTS.update(config.weights)
     return {
         "status": "success",
         "message": "Scoring weights updated successfully",
-        "active_weights": config.weights
+        "active_weights": ACTIVE_WEIGHTS
     }

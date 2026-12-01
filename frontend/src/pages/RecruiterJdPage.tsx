@@ -1,8 +1,10 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import {
   FileSearch, Layers, Sparkles, Target, Users, Zap,
 } from 'lucide-react'
 import { PageTitle } from '../components/Layout'
+import { useCareerLens } from '../context'
+import { matchJobDescription } from '../services/api'
 
 const sampleJdText = `Senior Backend Engineer (Python & Cloud Infrastructure)
 
@@ -26,42 +28,96 @@ interface SkillPriorityBadge {
   category: 'High' | 'Medium' | 'Low'
 }
 
+const KNOWN_JD_SKILLS: Array<{ skill: string; category: 'High' | 'Medium' | 'Low' }> = [
+  { skill: 'Python', category: 'High' },
+  { skill: 'FastAPI', category: 'High' },
+  { skill: 'Docker', category: 'High' },
+  { skill: 'PostgreSQL', category: 'High' },
+  { skill: 'SQL', category: 'High' },
+  { skill: 'REST API', category: 'High' },
+  { skill: 'React', category: 'High' },
+  { skill: 'TypeScript', category: 'Medium' },
+  { skill: 'Redis', category: 'Medium' },
+  { skill: 'CI/CD', category: 'Medium' },
+  { skill: 'Pytest', category: 'Medium' },
+  { skill: 'AWS', category: 'Medium' },
+  { skill: 'GraphQL', category: 'Low' },
+  { skill: 'Kubernetes', category: 'Low' },
+  { skill: 'Terraform', category: 'Low' },
+]
+
+function parseSkillsFromJd(jdText: string): SkillPriorityBadge[] {
+  const lower = jdText.toLowerCase()
+  const detected = KNOWN_JD_SKILLS
+    .filter((entry) => lower.includes(entry.skill.toLowerCase()))
+    .map((entry) => ({ name: entry.skill, category: entry.category }))
+  return detected.length > 0
+    ? detected
+    : [{ name: 'Python', category: 'High' }, { name: 'SQL', category: 'Medium' }]
+}
+
 export function RecruiterJdPage() {
+  const { analysis } = useCareerLens()
+  const activeSkills = (analysis?.claims ?? [])
+    .filter((c) => c.status !== 'unsupported')
+    .map((c) => c.skill)
+  const candidateSkills = activeSkills.length > 0 ? activeSkills : ['Python', 'SQL', 'FastAPI']
+
   const [rawJd, setRawJd] = useState(sampleJdText)
   const [isExtracted, setIsExtracted] = useState(true)
   const [extracting, setExtracting] = useState(false)
   const [matched, setMatched] = useState(false)
+  const [extractedSkills, setExtractedSkills] = useState<SkillPriorityBadge[]>(() =>
+    parseSkillsFromJd(sampleJdText)
+  )
+  const [jdResult, setJdResult] = useState<{
+    match_percentage: number
+    matched_skills: string[]
+    missing_skills: string[]
+    recommendation: string
+  } | null>(null)
+  const [errorMsg, setErrorMsg] = useState('')
 
-  const handleExtract = () => {
+  const handleExtract = async () => {
     setExtracting(true)
-    setTimeout(() => {
-      setExtracting(false)
+    setErrorMsg('')
+    setExtractedSkills(parseSkillsFromJd(rawJd))
+    try {
+      const res = await matchJobDescription(rawJd, candidateSkills)
+      setJdResult(res)
       setIsExtracted(true)
-    }, 600)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to reach JD matcher.')
+      setIsExtracted(true)
+    } finally {
+      setExtracting(false)
+    }
+  }
+
+  const handleMatchPool = async () => {
+    await handleExtract()
+    setMatched(true)
   }
 
   const handleLoadSample = () => {
     setRawJd(sampleJdText)
+    setExtractedSkills(parseSkillsFromJd(sampleJdText))
     setIsExtracted(true)
   }
 
-  const extractedSkills: SkillPriorityBadge[] = [
-    { name: 'Python (FastAPI / Django)', category: 'High' },
-    { name: 'Docker & Containerization', category: 'High' },
-    { name: 'PostgreSQL & Database Design', category: 'High' },
-    { name: 'REST APIs & OpenAPI Specs', category: 'High' },
-    { name: 'Redis Caching & In-Memory Stores', category: 'Medium' },
-    { name: 'CI/CD Automated Pipelines', category: 'Medium' },
-    { name: 'Testing (pytest & Integration)', category: 'Medium' },
-    { name: 'GraphQL & WebSockets', category: 'Low' },
-    { name: 'Terraform Infrastructure', category: 'Low' },
-  ]
-
+  const activeScore = jdResult?.match_percentage ?? analysis?.readiness?.score ?? 82
   const matchedCandidates = [
-    { name: 'Pooja Sriram', role: 'Backend Developer', score: 82, matchTag: 'Top Match' },
+    {
+      name: analysis?.candidate?.name || 'Pooja Sriram',
+      role: analysis?.candidate?.targetRole || 'Backend Developer',
+      score: activeScore,
+      matchTag: activeScore >= 75 ? 'Active Candidate (Top Match)' : 'Active Candidate',
+    },
     { name: 'Alex Rivera', role: 'Full Stack Engineer', score: 76, matchTag: 'Strong Fit' },
     { name: 'David Chen', role: 'Data Engineer', score: 68, matchTag: 'Adjacent' },
   ]
+
+  const firstLineTitle = rawJd.split('\n').find((ln) => ln.trim().length > 0)?.slice(0, 55) || 'Target Engineering Role'
 
   return (
     <div className="page-stack recruiter-jd-page">
@@ -71,9 +127,7 @@ export function RecruiterJdPage() {
         detail="Paste any raw Job Description to automatically extract technical requirements, required experience levels, and prioritized skill vectors."
       />
 
-      {/* Split View Container */}
       <section className="jd-split-container">
-        {/* Left Column: Raw Textarea Input */}
         <div className="panel jd-input-column">
           <div className="panel-heading-row">
             <div>
@@ -105,6 +159,7 @@ export function RecruiterJdPage() {
               type="button"
               className="button button-dark button-large w-full"
               onClick={handleExtract}
+              disabled={extracting}
             >
               <FileSearch size={18} />
               <span>{extracting ? 'Parsing Requirements...' : 'Extract Requirements'}</span>
@@ -112,7 +167,6 @@ export function RecruiterJdPage() {
           </div>
         </div>
 
-        {/* Right Column: Extracted Requirements */}
         <div className="panel jd-output-column">
           <div className="panel-heading-row">
             <div>
@@ -120,86 +174,60 @@ export function RecruiterJdPage() {
               <h3>Structured skill vector</h3>
             </div>
             <span className="status-badge status-verified">
-              <span className="status-dot" /> Ready
+              <span className="status-dot" /> {jdResult ? `${jdResult.match_percentage}% Match` : 'Ready'}
             </span>
           </div>
 
+          {errorMsg && <p className="text-coral" style={{ marginBottom: 8 }}>{errorMsg}</p>}
+
           {isExtracted ? (
             <div className="extracted-results-wrapper">
-              {/* Role & Experience Info Header */}
               <div className="extracted-meta-card">
                 <div className="meta-item">
                   <span className="meta-lbl">Extracted Role Target</span>
-                  <strong className="meta-val">Senior Backend Engineer</strong>
+                  <strong className="meta-val">{firstLineTitle}</strong>
                 </div>
                 <div className="meta-item">
-                  <span className="meta-lbl">Target Experience Level</span>
-                  <strong className="meta-val">3 – 5 Years (Mid-Senior)</strong>
+                  <span className="meta-lbl">Alignment Note</span>
+                  <strong className="meta-val">
+                    {jdResult?.recommendation || 'Ready to match against analyzed candidate evidence'}
+                  </strong>
                 </div>
               </div>
 
-              {/* Skill Priority Badges */}
               <div className="skill-priority-section">
                 <span className="section-label">PRIORITIZED SKILL BADGES</span>
 
-                <div className="priority-group">
-                  <div className="group-head group-high">
-                    <Zap size={14} />
-                    <span>HIGH PRIORITY (CRITICAL)</span>
-                  </div>
-                  <div className="badges-flex">
-                    {extractedSkills
-                      .filter((s) => s.category === 'High')
-                      .map((s) => (
-                        <span key={s.name} className="badge badge-high">
-                          {s.name}
-                        </span>
-                      ))}
-                  </div>
-                </div>
-
-                <div className="priority-group">
-                  <div className="group-head group-medium">
-                    <Target size={14} />
-                    <span>MEDIUM PRIORITY (IMPORTANT)</span>
-                  </div>
-                  <div className="badges-flex">
-                    {extractedSkills
-                      .filter((s) => s.category === 'Medium')
-                      .map((s) => (
-                        <span key={s.name} className="badge badge-medium">
-                          {s.name}
-                        </span>
-                      ))}
-                  </div>
-                </div>
-
-                <div className="priority-group">
-                  <div className="group-head group-low">
-                    <Layers size={14} />
-                    <span>LOW PRIORITY (NICE TO HAVE)</span>
-                  </div>
-                  <div className="badges-flex">
-                    {extractedSkills
-                      .filter((s) => s.category === 'Low')
-                      .map((s) => (
-                        <span key={s.name} className="badge badge-low">
-                          {s.name}
-                        </span>
-                      ))}
-                  </div>
-                </div>
+                {(['High', 'Medium', 'Low'] as const).map((tier) => {
+                  const items = extractedSkills.filter((s) => s.category === tier)
+                  if (items.length === 0) return null
+                  return (
+                    <div className="priority-group" key={tier}>
+                      <div className={`group-head group-${tier.toLowerCase()}`}>
+                        {tier === 'High' ? <Zap size={14} /> : tier === 'Medium' ? <Target size={14} /> : <Layers size={14} />}
+                        <span>{tier.toUpperCase()} PRIORITY</span>
+                      </div>
+                      <div className="badges-flex">
+                        {items.map((s) => (
+                          <span key={s.name} className={`badge badge-${tier.toLowerCase()}`}>
+                            {s.name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
 
-              {/* Bottom CTA to Match Candidate Pool */}
               <div className="match-pool-cta-wrap">
                 <button
                   type="button"
                   className="button button-dark button-large w-full"
-                  onClick={() => setMatched(true)}
+                  onClick={handleMatchPool}
+                  disabled={extracting}
                 >
                   <Users size={18} />
-                  <span>Match Candidate Pool</span>
+                  <span>{extracting ? 'Matching...' : 'Match Candidate Pool'}</span>
                 </button>
               </div>
             </div>
@@ -213,7 +241,6 @@ export function RecruiterJdPage() {
         </div>
       </section>
 
-      {/* Matched Candidates Pool Results Modal / Drawer */}
       {matched && (
         <section className="panel matched-pool-panel">
           <div className="panel-heading-row">

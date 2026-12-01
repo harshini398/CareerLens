@@ -1,10 +1,11 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import {
   Bot, Code2, CornerDownLeft, Mic, MicOff, Send,
   ShieldCheck, Sparkles, Target, User,
 } from 'lucide-react'
 import { PageTitle } from '../components/Layout'
 import { useCareerLens } from '../context'
+import { evaluateInterviewAnswer } from '../services/api'
 
 interface ChatMessage {
   id: string
@@ -19,8 +20,10 @@ export function InterviewChatPage() {
   const { analysis } = useCareerLens()
   const candidateName = analysis?.candidate?.name || 'Pooja Sriram'
   const targetRole = analysis?.candidate?.targetRole || 'Backend Developer'
+  const topGapSkill = analysis?.gaps?.[0]?.skill || 'Docker'
 
   const [inputVal, setInputVal] = useState('')
+  const [sending, setSending] = useState(false)
   const [isAudioActive, setIsAudioActive] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -28,66 +31,65 @@ export function InterviewChatPage() {
       sender: 'ai',
       senderName: 'CareerLens AI Interviewer',
       timestamp: '10:14 AM',
-      text: `Hello ${candidateName}! Welcome to your technical evidence evaluation for the ${targetRole} role. We will focus on containerization and backend resilience.`,
+      text: `Hello ${candidateName}! Welcome to your technical evidence evaluation for the ${targetRole} role. Let's probe your depth in ${topGapSkill}.`,
     },
     {
       id: 'm2',
       sender: 'ai',
       senderName: 'CareerLens AI Interviewer',
       timestamp: '10:15 AM',
-      text: 'To begin: In your fastapi-job-board repository, how did you structure the Dockerfile multi-stage build to keep production images lean while including pytest dependencies during testing?',
-    },
-    {
-      id: 'm3',
-      sender: 'candidate',
-      senderName: candidateName,
-      timestamp: '10:16 AM',
-      text: 'I used a 2-stage Docker build starting from python:3.11-slim as builder, installing poetry requirements in a virtualenv, and then copying only the clean virtualenv and app code into the final runtime stage.',
-      codeSnippet: `FROM python:3.11-slim AS builder
-WORKDIR /app
-RUN pip install poetry
-COPY pyproject.toml poetry.lock ./
-RUN poetry export -f requirements.txt --output requirements.txt
-
-FROM python:3.11-slim AS runner
-WORKDIR /app
-COPY --from=builder /app/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY . .
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
-    },
-    {
-      id: 'm4',
-      sender: 'ai',
-      senderName: 'CareerLens AI Interviewer',
-      timestamp: '10:17 AM',
-      text: 'Excellent use of multi-stage caching! Next, how do you handle database migration readiness and container health checks in your Compose configuration before binding the API service?',
+      text: `In your projects, how would you structure production reliability, health checks, and automated test verification around ${topGapSkill}?`,
     },
   ])
 
-  const handleSend = () => {
-    if (!inputVal.trim()) return
+  const handleSend = async () => {
+    const trimmed = inputVal.trim()
+    if (!trimmed || sending) return
+
+    const lastAiMsg = [...messages].reverse().find((m) => m.sender === 'ai')?.text || `Technical check on ${topGapSkill}`
     const newMsg: ChatMessage = {
       id: `m-${Date.now()}`,
       sender: 'candidate',
       senderName: candidateName,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      text: inputVal,
+      text: trimmed,
     }
+
     setMessages((prev) => [...prev, newMsg])
     setInputVal('')
+    setSending(true)
 
-    // Simulated AI response
-    setTimeout(() => {
+    try {
+      const evalRes = await evaluateInterviewAnswer(lastAiMsg, trimmed, `${targetRole} - ${topGapSkill}`)
+      const score = typeof evalRes.score === 'number' ? evalRes.score : 75
+      const verdict = typeof evalRes.verdict === 'string' ? evalRes.verdict : 'Evaluated'
+      const feedback = typeof evalRes.feedback === 'string'
+        ? evalRes.feedback
+        : 'Solid technical explanation recorded.'
+      const keyPoints = Array.isArray(evalRes.ideal_answer_key_points)
+        ? evalRes.ideal_answer_key_points.map(String).join(' | ')
+        : ''
+
       const aiReply: ChatMessage = {
         id: `ai-${Date.now()}`,
         sender: 'ai',
         senderName: 'CareerLens AI Interviewer',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        text: 'That directly aligns with robust production standards! I have logged this verified response under Docker & Microservices Architecture.',
+        text: `[Score: ${score}/100 · ${verdict}] ${feedback}${keyPoints ? ` Next focus: ${keyPoints}` : ''}`,
       }
       setMessages((prev) => [...prev, aiReply])
-    }, 1000)
+    } catch {
+      const fallbackReply: ChatMessage = {
+        id: `ai-${Date.now()}`,
+        sender: 'ai',
+        senderName: 'CareerLens AI Interviewer',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text: 'Could not reach the backend interview evaluator. Make sure Uvicorn is running on port 8000.',
+      }
+      setMessages((prev) => [...prev, fallbackReply])
+    } finally {
+      setSending(false)
+    }
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -109,9 +111,7 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
         detail="Engage in dynamic, scenario-based technical evaluations to verify hands-on execution and architectural depth."
       />
 
-      {/* Main 3-Column / Layout Structure */}
       <section className="interview-layout-container">
-        {/* Left Context Sidebar */}
         <aside className="panel interview-sidebar">
           <div className="sidebar-section">
             <span className="panel-kicker">CANDIDATE PROFILE</span>
@@ -131,8 +131,8 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
             <div className="topic-card">
               <Sparkles size={16} className="text-yellow" />
               <div>
-                <strong>Docker & Microservices Architecture</strong>
-                <small>Container orchestration & health checks</small>
+                <strong>{topGapSkill} & Production Readiness</strong>
+                <small>Verification & architecture depth</small>
               </div>
             </div>
           </div>
@@ -144,8 +144,8 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
             <div className="skill-card">
               <Target size={16} className="text-green" />
               <div>
-                <strong>Containerizing REST APIs</strong>
-                <span className="skill-tag-pill">Docker · High Priority Gap</span>
+                <strong>Applied {topGapSkill}</strong>
+                <span className="skill-tag-pill">{topGapSkill} · Live Verification</span>
               </div>
             </div>
           </div>
@@ -155,20 +155,18 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
           <div className="fairness-note">
             <ShieldCheck size={15} />
             <p>
-              <strong>Live Verification</strong> Responses are cross-referenced with your GitHub project evidence.
+              <strong>Live Verification</strong> Responses are evaluated by the CareerLens backend interview engine.
             </p>
           </div>
         </aside>
 
-        {/* Middle Chat Feed & Bottom Bar */}
         <main className="panel interview-chat-feed-panel">
-          {/* Chat Header */}
           <div className="chat-feed-header">
             <div className="header-left">
               <Bot size={18} className="text-yellow" />
               <div>
                 <strong>AI Technical Assessor</strong>
-                <span>Evaluating Docker & API Resilience</span>
+                <span>Evaluating {topGapSkill} & API Resilience</span>
               </div>
             </div>
             <div className="header-status">
@@ -176,7 +174,6 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
             </div>
           </div>
 
-          {/* Messages Scroll Area */}
           <div className="chat-messages-container">
             {messages.map((msg) => (
               <div
@@ -204,7 +201,6 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
             ))}
           </div>
 
-          {/* Fixed Bottom Input Bar */}
           <div className="chat-bottom-input-bar">
             <div className="input-toolbar">
               <button
@@ -245,9 +241,10 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
                   type="button"
                   className="button button-dark button-small"
                   onClick={handleSend}
+                  disabled={sending}
                 >
                   <Send size={14} />
-                  <span>Send</span>
+                  <span>{sending ? 'Scoring...' : 'Send'}</span>
                 </button>
               </div>
             </div>

@@ -1,0 +1,32 @@
+{
+  "A_strong": {
+    "min_score": 80,
+    "max_score": 98,
+    "expected_top_role": "Full Stack Engineer",
+    "forbidden_flags": ["tutorial_clones", "unbacked_skills"]
+  },
+  "B_inflated": {
+    "min_score": 40,
+    "max_score": 65,
+    "expected_top_role": "Frontend Engineer",
+    "required_flags": ["unbacked_skills"]
+  },
+  "C_beginner": {
+    "min_score": 25,
+    "max_score": 50,
+    "expected_top_role": "Frontend Engineer",
+    "required_flags": ["sparse_commits"]
+  },
+  "D_tutorial": {
+    "min_score": 35,
+    "max_score": 58,
+    "expected_top_role": "Frontend Engineer",
+    "required_flags": ["tutorial_signatures_detected"]
+  },
+  "G_designer": {
+    "min_score": 68,
+    "max_score": 88,
+    "expected_top_role": "UI/UX Designer",
+    "required_flags": ["no_code_evidence_provided"]
+  }
+}
